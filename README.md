@@ -1,190 +1,102 @@
 # Ghorbari Backend
 
-REST API for the Ghorbari real estate app (buy, rent, sell with verified people, properties and documents).
+Production-ready REST API for the **Ghorbari** Flutter real estate app, built with **Node.js 22, TypeScript, Express, MongoDB (Mongoose), and MVC + Service architecture**.
 
-**Built now:** the full authentication system (register, email verification, login, refresh, logout, forgot/reset password, phone verification).
-**Planned next:** properties, documents + AI report, admin review (see Roadmap).
+- **No role-based gating:** every registered user can browse, search, favorite, and publish/manage their own property listings.
+- **Free-tier friendly:** runs on **MongoDB Atlas M0 (free forever)**, optional **Cloudinary free tier (25 GB)** for property photos (falls back to safe local `/uploads`), and optional **Google Sign-In**.
 
 ---
 
-## 1. Tech stack
+## Architecture (MVC + Service Layer)
 
-| Layer | Choice | Why |
-|---|---|---|
-| Runtime | Node.js 20+ | Required by you; large ecosystem |
-| Web framework | Express 4 | Simple, standard, easy to learn |
-| Database | PostgreSQL 16 | Relational data (users, listings, documents); PostGIS later for maps |
-| ORM | Sequelize 6 | Models = the "M" in MVC |
-| Validation | Zod | Cleans and checks every request |
-| Passwords | bcrypt (bcryptjs), cost 12 | Slow on purpose, so stolen hashes are hard to crack |
-| Tokens | JWT access token (15 min) + rotating refresh token (30 days) | Standard for mobile apps |
-| Email | Nodemailer + any SMTP (Mailpit for local) | Sends verification and reset codes |
-| Security | Helmet, CORS, rate limiting | Basic protection from the first day |
-| API docs | Swagger UI at `/api-docs` | Test every API in the browser |
-| Tests | Jest + Supertest | 18 automated tests |
-| Local infra | Docker Compose (Postgres + Mailpit) | One command to start the database and a fake inbox |
-
-Later: Redis + BullMQ (background AI jobs), Cloudinary or S3 (file storage), Gemini API (document AI), Render/Railway + Neon/Supabase (hosting).
-
-## 2. System architecture
-
-```mermaid
-flowchart LR
-  A[Flutter mobile app] -->|HTTPS + JWT| API
-  W[Admin web dashboard] -->|HTTPS + JWT| API
-  subgraph API[Node.js Express API]
-    R[Routes] --> MW[Middlewares: rate limit, validate, authenticate]
-    MW --> C[Controllers]
-    C --> S[Services: business logic]
-    S --> M[Models: Sequelize]
-  end
-  M --> DB[(PostgreSQL)]
-  S --> E[Email SMTP]
-  S --> SMS[SMS gateway]
-  S -.later.-> Q[Redis + BullMQ queue]
-  Q -.later.-> AI[AI worker: OCR + Gemini]
-  S -.later.-> F[File storage: Cloudinary / S3]
+```text
+src/
+├── config/          # Zod-validated env config & Mongoose DB connection
+├── models/          # Mongoose schemas (User, Property, Favorite, Notification, RefreshToken, VerificationCode)
+├── validators/      # Zod request body & query validation schemas
+├── middlewares/     # Auth (JWT + optionalAuth), validation, rate limiting, Multer upload, error handler
+├── services/        # Business logic (auth, token, otp, email, sms, property, user, upload, notification)
+├── controllers/     # Thin HTTP handlers (request -> service -> JSON view)
+├── routes/          # Modular Express routers mounted at /api/v1
+├── docs/            # OpenAPI 3.0 specification (/api-docs)
+├── scripts/         # Database seed script (npm run seed)
+├── utils/           # ApiError, asyncHandler, response view, crypto, password, phone, logger
+├── app.ts           # Express app configuration
+└── server.ts        # Server startup & graceful shutdown
 ```
 
-### MVC in this project
+---
 
-| MVC part | Folder | Job |
-|---|---|---|
-| **Model** | `src/models` | Table definitions, relations, what a user is |
-| **View** | `src/utils/response.js` | An API has no HTML pages, so the "view" is the JSON shape: `{ success, message, data }` |
-| **Controller** | `src/controllers` | Reads the request, calls a service, sends the response. No business rules |
-| Service (extra layer) | `src/services` | All business rules (hash password, send code, lock account). Keeps controllers small and logic testable |
-| Routes | `src/routes` | Maps URL + method to middlewares + controller |
-| Middlewares | `src/middlewares` | Validation, authentication, rate limits, error handling |
-| Validators | `src/validators` | Zod schemas: what a valid request looks like |
-
-**A request travels:** Route -> rate limiter -> validate -> (authenticate) -> Controller -> Service -> Model -> Database, then back as JSON.
-
-### Folder structure
-
-```
-ghorbari-backend/
-  src/
-    config/        env.js (checks .env), database.js
-    models/        User, VerificationCode, RefreshToken, index (relations)
-    controllers/   auth.controller.js
-    services/      auth, token, otp, email, sms
-    routes/        index.js (mounts modules), auth.routes.js
-    middlewares/   validate, authenticate, rateLimiter, errorHandler
-    validators/    auth.validator.js
-    utils/         ApiError, asyncHandler, response, crypto, password, phone
-    docs/          openapi.js (Swagger page content)
-    app.js         Express setup (no listening)
-    server.js      Starts DB + server, graceful shutdown
-  tests/           auth.test.js, docs.test.js (18 tests)
-  scripts/         sync-db.js
-  docker-compose.yml, .env.example, api.http
-```
-
-## 3. Getting started
-
-Requirements: Node.js 20+, Docker Desktop (or your own PostgreSQL).
+## Quick Start
 
 ```bash
 npm install
-cp .env.example .env          # Windows: copy .env.example .env
+cp .env.example .env
+# Start local MongoDB + Mailpit inbox (or set MONGODB_URI to your MongoDB Atlas URI)
+docker compose up -d
+# Optional: seed 3 sample Dhaka properties + demo user (demo@ghorbari.app / DemoPass123)
+npm run seed
+# Start development server
+npm run dev
 ```
-Open `.env` and replace the two secrets with random values:
-```bash
-node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+
+- API base URL: `http://localhost:4000/api/v1`
+- Health check: `http://localhost:4000/api/v1/health`
+- Swagger UI: `http://localhost:4000/api-docs` (disabled in production)
+
+### Connecting the Flutter App
+
+In `ghorbari/lib/core/api/api_endpoints.dart`, point `baseUrl` to your backend:
+
+```dart
+static const String baseUrl = 'http://<YOUR_HOST>:4000/api/v1';
 ```
-Start the database and the fake inbox, then the API:
-```bash
-docker compose up -d          # Postgres on 5432, Mailpit inbox on http://localhost:8025
-npm run dev                   # API on http://localhost:4000/api/v1
-```
-With `DB_AUTO_SYNC=true` the tables are created on start. Check: http://localhost:4000/api/v1/health
 
-Without Docker: install PostgreSQL yourself, create a database, set `DATABASE_URL`, and leave `SMTP_HOST` empty. Emails (with the codes) will then print in the terminal.
+---
 
-Run tests (no database needed, they use an in-memory one): `npm test`
+## API Endpoints (`/api/v1`)
 
-**API documentation (Swagger):** with the server running, open http://localhost:4000/api-docs. Every API has a "Try it out" button. To test login-only APIs, copy the `accessToken` from login/verify-email, click **Authorize**, and paste it. The page is hidden when `NODE_ENV=production`. When you add a new API, also add it to `src/docs/openapi.js`.
-
-## 4. Authentication API
-
-Base URL: `/api/v1/auth`. Success: `{ "success": true, "message": "...", "data": {...} }`. Error: `{ "success": false, "message": "...", "code": "...", "errors": [{field, message}] }`.
-
-| Method | Path | Auth | Purpose |
+| Module | Method & Path | Auth | Description |
 |---|---|---|---|
-| POST | `/register` | no | Create account, send email code |
-| POST | `/verify-email` | no | Confirm email, returns user + tokens |
-| POST | `/resend-verification` | no | Send a new code |
-| POST | `/login` | no | Email or phone + password, returns user + tokens |
-| POST | `/refresh` | no | Swap refresh token for new access + refresh tokens |
-| POST | `/logout` | no | Revoke the refresh token |
-| POST | `/forgot-password` | no | Send reset code (same reply whether email exists or not) |
-| POST | `/reset-password` | no | Code + new password; logs out all devices |
-| GET | `/me` | Bearer | Current user |
-| POST | `/phone/send-otp` | Bearer | SMS code to the user's phone |
-| POST | `/phone/verify` | Bearer | Confirm phone code |
+| **System** | `GET /health` | Public | API & MongoDB health check |
+| **Auth** | `POST /auth/register` | Public | Register user & send email verification OTP |
+| **Auth** | `POST /auth/verify-email` | Public | Verify email OTP & issue access + refresh tokens |
+| **Auth** | `POST /auth/resend-verification` | Public | Resend email OTP (with cooldown) |
+| **Auth** | `POST /auth/login` | Public | Login via email or phone + password |
+| **Auth** | `POST /auth/google` | Public | Sign in with Google ID token |
+| **Auth** | `POST /auth/refresh` | Public | Rotate refresh token pair (with reuse detection) |
+| **Auth** | `POST /auth/logout` | Public | Revoke refresh token |
+| **Auth** | `POST /auth/forgot-password` | Public | Send password reset OTP |
+| **Auth** | `POST /auth/reset-password` | Public | Reset password & revoke all active sessions |
+| **Auth** | `POST /auth/phone/send-otp` | Bearer | Send phone verification OTP |
+| **Auth** | `POST /auth/phone/verify` | Bearer | Verify phone OTP |
+| **Users** | `GET /users/me` | Bearer | Get current user profile |
+| **Users** | `PATCH /users/me` | Bearer | Update profile (name, phone, language, photo) |
+| **Users** | `PATCH /users/me/password` | Bearer | Change password |
+| **Users** | `GET /users/me/properties` | Bearer | List logged-in user's published properties |
+| **Users** | `GET /users/me/favorites` | Bearer | List logged-in user's favorite properties |
+| **Properties** | `GET /properties` | Optional | Search, filter (`purpose`, `type`, `minPrice`, `maxPrice`, `minBeds`, `features`, `sortBy`), paginate |
+| **Properties** | `GET /properties/featured` | Optional | Featured properties for Home screen |
+| **Properties** | `GET /properties/:id` | Optional | Single property detail |
+| **Properties** | `POST /properties` | Bearer | Publish listing (`multipart/form-data` with up to 8 images or JSON) |
+| **Properties** | `PATCH /properties/:id` | Bearer | Edit own listing |
+| **Properties** | `DELETE /properties/:id` | Bearer | Delete own listing |
+| **Properties** | `POST /properties/:id/favorite` | Bearer | Toggle favorite |
+| **Notifications** | `GET /notifications` | Bearer | List notifications + `unreadCount` |
+| **Notifications** | `PATCH /notifications/:id/read` | Bearer | Mark one notification read |
+| **Notifications** | `PATCH /notifications/read-all` | Bearer | Mark all notifications read |
 
-### Examples
+---
 
-```json
-POST /register
-{ "fullName": "Karim Hossain", "email": "karim@example.com", "phone": "01912345678", "password": "Secret123", "role": "owner" }
-```
-`role` is `buyer` (default, also renters), `owner` or `agent`. `admin` cannot self-register. Phone accepts `01XXXXXXXXX`, `8801XXXXXXXXX` or `+8801XXXXXXXXX` and is stored as `+8801XXXXXXXXX`.
+## Quality, Security & CI/CD
 
-```json
-POST /verify-email    { "email": "karim@example.com", "code": "067249" }
-POST /login           { "identifier": "karim@example.com", "password": "Secret123" }   // or the phone number
-POST /refresh         { "refreshToken": "..." }
-POST /forgot-password { "email": "karim@example.com" }
-POST /reset-password  { "email": "karim@example.com", "code": "224393", "newPassword": "Brandnew789" }
-GET  /me              Authorization: Bearer <accessToken>
-```
+Every push and pull request runs GitHub Actions (`.github/workflows/ci.yml` & `.github/workflows/codeql.yml`):
 
-Useful error `code` values for the app: `EMAIL_NOT_VERIFIED` (send the user to the code screen), `INVALID_CREDENTIALS`, `ACCOUNT_LOCKED`, `INVALID_CODE`, `OTP_ATTEMPTS_EXCEEDED`, `TOKEN_EXPIRED` (call `/refresh`), `REFRESH_TOKEN_REUSED` (force login), `VALIDATION_ERROR`.
-
-### Flows
-
-**Register:** `/register` -> user gets email code -> `/verify-email` -> logged in (tokens returned).
-**Login:** `/login` -> if `EMAIL_NOT_VERIFIED` -> `/resend-verification` -> `/verify-email`.
-**Forgot password:** `/forgot-password` -> email code -> `/reset-password` -> `/login`.
-**Staying logged in (Flutter):** keep both tokens in `flutter_secure_storage`. Send the access token on every call. On `TOKEN_EXPIRED`, call `/refresh`, save the NEW pair, retry once. Refresh tokens rotate, so always replace the saved one.
-
-## 5. Security built in
-
-- Passwords: bcrypt cost 12, 8-72 characters with a letter and a number. Never returned by the API.
-- Verification and reset codes: 6 digits from a secure random source, stored only as an HMAC hash, expire in 10 minutes, one-time use, max 5 wrong tries, only the newest code works, resend cooldown.
-- Login: same error for wrong email and wrong password, fake hash check so timing does not reveal accounts, lock for 15 minutes after 5 wrong passwords.
-- Forgot password and resend never reveal whether an email is registered.
-- Refresh tokens: stored as SHA-256 hashes, rotate on every use, reuse of an old one revokes all sessions of that user.
-- Reset password revokes every session; older access tokens are rejected after a password change.
-- Admin role cannot be chosen at registration.
-- Helmet headers, CORS allow-list, body size limit (10 kb), rate limits on all auth routes (stricter where email/SMS is sent).
-- `.env` is validated at startup; the app refuses to start with weak or missing secrets.
-
-## 6. Before going to production
-
-1. Replace `DB_AUTO_SYNC` with real migrations (`sequelize-cli` or `umzug`).
-2. Use a real SMTP provider (Brevo, Mailgun, SendGrid, Gmail app password) and a Bangladeshi SMS gateway in `src/services/sms.service.js`.
-3. Set `NODE_ENV=production`, `DB_SSL=true` if your host needs it, strong secrets, and the real `CORS_ORIGINS`.
-4. Move rate limiting to Redis when you run more than one server.
-5. Add a logging/monitoring tool (Sentry, Better Stack).
-6. Decide your privacy policy for phone, email and any future ID photos.
-
-## 7. Roadmap (next modules, same pattern)
-
-Each module = model + validator + service + controller + route file, plus one line in `routes/index.js`.
-
-| Order | Module | Main tables | Notes |
-|---|---|---|---|
-| 1 | Profile and trust levels | `user_verifications` | ID photo + selfie review by admin (optional) |
-| 2 | Properties | `properties`, `property_images` | sale/rent, price, size, lat/lng, status (draft, pending, verified, rejected) |
-| 3 | File upload | `documents` | Multer + Cloudinary/S3, images and PDF, max 10 MB |
-| 4 | AI document report | `ai_reports` | Queue job: OCR -> Gemini -> checklist, confidence, risk flags |
-| 5 | Admin review | `review_actions` | Approve/reject with reason, audit log |
-| 6 | Search and price check | `price_records` | Filters, map bounds, fair price range per area |
-| 7 | Inquiries, favorites, compare | `inquiries`, `favorites` | Notifications |
-| 8 | Ask AI (RAG) | `law_chunks` | Answers must show a source |
-
-Note: your proposal named FastAPI for the backend. This project uses Node.js instead. The AI part can run inside Node (Gemini API) or as a small separate Python service that Node calls later.
-# Ghorbari-Backend
+1. `npm run typecheck` — Strict TypeScript check
+2. `npm run lint` — ESLint static checks
+3. `npm run build` — Production compilation to `dist/`
+4. `npm test` — Jest + Supertest integration tests with in-memory MongoDB
+5. `npm audit --omit=dev --audit-level=high` — Production dependency vulnerability gate
+6. **Gitleaks** — Prevents committing leaked secrets/keys
+7. **CodeQL** — Automated SAST security analysis
+8. **Docker Build** — Verifies production container builds cleanly on `main`

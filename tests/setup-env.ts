@@ -1,0 +1,10 @@
+process.env.NODE_ENV = 'test';
+process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/ghorbari_test';
+process.env.JWT_ACCESS_SECRET = 'test-access-secret-key-that-is-at-least-32-chars-long';
+process.env.OTP_HMAC_SECRET = 'test-otp-hmac-secret-key-that-is-at-least-32-chars-long';
+process.env.BCRYPT_ROUNDS = '4';
+process.env.OTP_RESEND_COOLDOWN_SECONDS = '0';
+process.env.MAX_LOGIN_ATTEMPTS = '3';
+process.env.LOCK_MINUTES = '15';
+process.env.SMTP_HOST = '';
+process.env.APP_BASE_URL = 'http://localhost:4000';
