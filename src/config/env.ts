@@ -6,6 +6,7 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
 
   MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
+  USE_IN_MEMORY_DB: z.string().optional().default('false'),
   CORS_ORIGINS: z.string().default(''),
   APP_BASE_URL: z.string().url().default('http://localhost:4000'),
 
@@ -61,6 +62,7 @@ export const env = {
   isProd: raw.NODE_ENV === 'production',
   isTest: raw.NODE_ENV === 'test',
   isDev: raw.NODE_ENV === 'development',
+  useInMemoryDb: raw.NODE_ENV === 'development' && raw.USE_IN_MEMORY_DB === 'true',
   smtpSecure: raw.SMTP_SECURE === 'true',
   corsOrigins: raw.CORS_ORIGINS.split(',')
     .map((origin) => origin.trim())

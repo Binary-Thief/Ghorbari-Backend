@@ -2,12 +2,17 @@ import http from 'http';
 import app from './app';
 import { connectDatabase, disconnectDatabase } from './config/database';
 import { env } from './config/env';
+import { seedDemoData } from './services/seed.service';
 import { logger } from './utils/logger';
 
 let server: http.Server | null = null;
 
 async function start(): Promise<void> {
   await connectDatabase();
+
+  if (env.useInMemoryDb) {
+    await seedDemoData();
+  }
 
   server = app.listen(env.PORT, () => {
     logger.info(`${env.APP_NAME} API running on port ${env.PORT} (${env.NODE_ENV})`);
