@@ -1,0 +1,64 @@
+### Use with the VS Code "REST Client" extension. Click "Send Request" above each block.
+@base = http://localhost:4000/api/v1/auth
+
+### 1. Register
+POST {{base}}/register
+Content-Type: application/json
+
+{ "fullName": "Karim Hossain", "email": "karim@example.com", "phone": "01912345678", "password": "Secret123", "role": "owner" }
+
+### 2. Verify email (read the code in Mailpit http://localhost:8025 or in the terminal)
+# @name verify
+POST {{base}}/verify-email
+Content-Type: application/json
+
+{ "email": "karim@example.com", "code": "123456" }
+
+###
+@accessToken = {{verify.response.body.data.accessToken}}
+@refreshToken = {{verify.response.body.data.refreshToken}}
+
+### 3. Who am I
+GET {{base}}/me
+Authorization: Bearer {{accessToken}}
+
+### 4. Login (email or phone)
+POST {{base}}/login
+Content-Type: application/json
+
+{ "identifier": "karim@example.com", "password": "Secret123" }
+
+### 5. Refresh tokens
+POST {{base}}/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+### 6. Logout
+POST {{base}}/logout
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+### 7. Forgot password
+POST {{base}}/forgot-password
+Content-Type: application/json
+
+{ "email": "karim@example.com" }
+
+### 8. Reset password
+POST {{base}}/reset-password
+Content-Type: application/json
+
+{ "email": "karim@example.com", "code": "123456", "newPassword": "Brandnew789" }
+
+### 9. Phone verification (needs login)
+POST {{base}}/phone/send-otp
+Authorization: Bearer {{accessToken}}
+
+###
+POST {{base}}/phone/verify
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "code": "123456" }
