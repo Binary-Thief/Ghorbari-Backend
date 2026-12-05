@@ -45,11 +45,18 @@ function detectImageMime(buffer: Buffer): string | null {
   return null;
 }
 
-export async function uploadImage(
+export interface UploadedMediaResult {
+  id: string;
+  url: string;
+  contentType: string;
+  size: number;
+}
+
+export async function uploadImageWithMeta(
   file: Express.Multer.File,
   folder: 'properties' | 'profiles',
   ownerId?: string,
-): Promise<string> {
+): Promise<UploadedMediaResult> {
   const contentType = detectImageMime(file.buffer);
   if (!contentType) {
     throw new ApiError(
@@ -60,7 +67,7 @@ export async function uploadImage(
   }
 
   if (env.hasCloudinary) {
-    return new Promise<string>((resolve, reject) => {
+    return new Promise<UploadedMediaResult>((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream(
         {
           folder: `ghorbari/${folder}`,
@@ -71,7 +78,12 @@ export async function uploadImage(
             reject(new ApiError(502, 'Image upload failed', 'UPLOAD_FAILED'));
             return;
           }
-          resolve(result.secure_url);
+          resolve({
+            id: result.public_id,
+            url: result.secure_url,
+            contentType,
+            size: file.buffer.length,
+          });
         },
       );
       stream.end(file.buffer);
@@ -87,7 +99,30 @@ export async function uploadImage(
     data: file.buffer,
   });
 
-  return `${env.APP_BASE_URL.replace(/\/$/, '')}/api/v1/media/${saved._id}`;
+  const id = String(saved._id);
+  return {
+    id,
+    url: `${env.APP_BASE_URL.replace(/\/$/, '')}/api/v1/media/${id}`,
+    contentType,
+    size: file.buffer.length,
+  };
+}
+
+export async function uploadImagesWithMeta(
+  files: Express.Multer.File[],
+  folder: 'properties' | 'profiles',
+  ownerId?: string,
+): Promise<UploadedMediaResult[]> {
+  return Promise.all(files.map((file) => uploadImageWithMeta(file, folder, ownerId)));
+}
+
+export async function uploadImage(
+  file: Express.Multer.File,
+  folder: 'properties' | 'profiles',
+  ownerId?: string,
+): Promise<string> {
+  const uploaded = await uploadImageWithMeta(file, folder, ownerId);
+  return uploaded.url;
 }
 
 export async function uploadImages(
@@ -95,5 +130,6 @@ export async function uploadImages(
   folder: 'properties' | 'profiles',
   ownerId?: string,
 ): Promise<string[]> {
-  return Promise.all(files.map((file) => uploadImage(file, folder, ownerId)));
+  const uploaded = await uploadImagesWithMeta(files, folder, ownerId);
+  return uploaded.map((item) => item.url);
 }

@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { authenticate } from '../middlewares/authenticate';
 import { propertyImageUpload } from '../middlewares/upload';
 import { Media } from '../models/Media.model';
-import { uploadImages } from '../services/upload.service';
+import { uploadImagesWithMeta } from '../services/upload.service';
 import { ApiError } from '../utils/ApiError';
 import { asyncHandler } from '../utils/asyncHandler';
 import { sendSuccess } from '../utils/response';
@@ -21,13 +21,15 @@ router.post(
     }
 
     const folder = req.body?.folder === 'profiles' ? 'profiles' : 'properties';
-    const urls = await uploadImages(files, folder, req.user!.id);
+    const items = await uploadImagesWithMeta(files, folder, req.user!.id);
 
     return sendSuccess(
       res,
       {
-        urls,
-        count: urls.length,
+        ids: items.map((item) => item.id),
+        urls: items.map((item) => item.url),
+        items,
+        count: items.length,
       },
       'Images uploaded successfully',
       201,
