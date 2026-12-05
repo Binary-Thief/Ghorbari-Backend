@@ -24,6 +24,7 @@ const allowedOrigins = new Set<string>([
 
 app.use(
   helmet({
+    contentSecurityPolicy: false,
     crossOriginResourcePolicy: { policy: 'cross-origin' },
   }),
 );
@@ -62,10 +63,34 @@ app.use(
   }),
 );
 
-// Swagger API docs (enabled in dev/test, or when ENABLE_SWAGGER=true)
+// Root info endpoint
+app.get('/', (_req, res) => {
+  res.json({
+    success: true,
+    message: 'Ghorbari Real Estate API',
+    data: {
+      health: '/api/v1/health',
+      docs: env.enableSwagger ? '/api-docs' : null,
+      version: '1.0.0',
+    },
+  });
+});
+
+// Swagger API docs (uses CDN assets so Swagger UI renders cleanly on Vercel serverless)
+const SWAGGER_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.17.14';
 if (env.enableSwagger) {
   app.get('/api-docs.json', (_req, res) => res.json(openApiSpec));
-  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
+  app.use(
+    '/api-docs',
+    swaggerUi.serve,
+    swaggerUi.setup(openApiSpec, {
+      customCssUrl: `${SWAGGER_CDN}/swagger-ui.min.css`,
+      customJs: [
+        `${SWAGGER_CDN}/swagger-ui-bundle.min.js`,
+        `${SWAGGER_CDN}/swagger-ui-standalone-preset.min.js`,
+      ],
+    }),
+  );
 }
 
 app.use('/api/v1', v1Routes);
