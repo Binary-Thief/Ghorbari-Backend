@@ -35,6 +35,7 @@ const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().optional().default(''),
 
   GOOGLE_CLIENT_ID: z.string().optional().default(''),
+  ENABLE_SWAGGER: z.string().optional().default(''),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -63,6 +64,7 @@ export const env = {
   isTest: raw.NODE_ENV === 'test',
   isDev: raw.NODE_ENV === 'development',
   useInMemoryDb: raw.NODE_ENV === 'development' && raw.USE_IN_MEMORY_DB === 'true',
+  enableSwagger: raw.ENABLE_SWAGGER ? raw.ENABLE_SWAGGER === 'true' : raw.NODE_ENV !== 'production',
   smtpSecure: raw.SMTP_SECURE === 'true',
   corsOrigins: raw.CORS_ORIGINS.split(',')
     .map((origin) => origin.trim())

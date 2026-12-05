@@ -3,8 +3,18 @@ import { env } from './env';
 import { logger } from '../utils/logger';
 
 let memoryServer: { getUri(): string; stop(): Promise<boolean> } | null = null;
+let connectPromise: Promise<typeof mongoose> | null = null;
 
 export async function connectDatabase(uri: string = env.MONGODB_URI): Promise<void> {
+  if (mongoose.connection.readyState === 1) {
+    return;
+  }
+
+  if (connectPromise) {
+    await connectPromise;
+    return;
+  }
+
   mongoose.set('strictQuery', true);
 
   let targetUri = uri;
@@ -18,11 +28,17 @@ export async function connectDatabase(uri: string = env.MONGODB_URI): Promise<vo
     );
   }
 
-  await mongoose.connect(targetUri, {
+  connectPromise = mongoose.connect(targetUri, {
     autoIndex: !env.isProd,
     serverSelectionTimeoutMS: 10000,
   });
-  logger.info('Connected to MongoDB');
+
+  try {
+    await connectPromise;
+    logger.info('Connected to MongoDB');
+  } finally {
+    connectPromise = null;
+  }
 }
 
 export async function disconnectDatabase(): Promise<void> {

@@ -16,4 +16,12 @@ describe('System Health & API Docs', () => {
     expect(res.body.paths['/properties']).toBeDefined();
     expect(res.body.paths['/auth/login']).toBeDefined();
   });
+
+  it('allows same-origin Swagger requests on localhost:4000 without CORS errors', async () => {
+    const res = await request(app)
+      .get('/api/v1/health')
+      .set('Origin', 'http://localhost:4000');
+    expect(res.status).toBe(200);
+    expect(res.headers['access-control-allow-origin']).toBe('http://localhost:4000');
+  });
 });
