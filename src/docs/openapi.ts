@@ -12,6 +12,7 @@ export const openApiSpec = {
     { name: 'Auth', description: 'Registration, OTP verification, login, Google auth, tokens, password reset' },
     { name: 'Users', description: 'Profile, password change, user listings, and favorites' },
     { name: 'Properties', description: 'Browse, search, filter, create, edit, delete, and favorite properties' },
+    { name: 'Media', description: 'Standalone image upload, public image viewing, and deletion' },
     { name: 'Notifications', description: 'User notifications and unread counter' },
   ],
   components: {
@@ -467,6 +468,47 @@ export const openApiSpec = {
         security: [{ bearerAuth: [] }],
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
         responses: { '200': { description: 'Favorite state toggled' } },
+      },
+    },
+    '/media/upload': {
+      post: {
+        tags: ['Media'],
+        summary: 'Upload 1-8 images (JPEG/PNG/WebP) and receive permanent public URLs',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                required: ['images'],
+                properties: {
+                  folder: { type: 'string', enum: ['properties', 'profiles'], default: 'properties' },
+                  images: {
+                    type: 'array',
+                    items: { type: 'string', format: 'binary' },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: { '201': { description: 'Returns uploaded image URLs' } },
+      },
+    },
+    '/media/{id}': {
+      get: {
+        tags: ['Media'],
+        summary: 'View/stream an uploaded image by ID',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Binary image stream' } },
+      },
+      delete: {
+        tags: ['Media'],
+        summary: 'Delete an image you uploaded',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Image deleted' } },
       },
     },
     '/notifications': {

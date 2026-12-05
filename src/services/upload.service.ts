@@ -48,6 +48,7 @@ function detectImageMime(buffer: Buffer): string | null {
 export async function uploadImage(
   file: Express.Multer.File,
   folder: 'properties' | 'profiles',
+  ownerId?: string,
 ): Promise<string> {
   const contentType = detectImageMime(file.buffer);
   if (!contentType) {
@@ -77,8 +78,9 @@ export async function uploadImage(
     });
   }
 
-  // Zero-cost serverless-compatible fallback: store verified image in MongoDB and serve via /api/v1/media/:id
+  // Persistent MongoDB storage fallback (works on Vercel serverless with 0 external cost)
   const saved = await Media.create({
+    ...(ownerId ? { ownerId } : {}),
     folder,
     contentType,
     size: file.buffer.length,
@@ -91,6 +93,7 @@ export async function uploadImage(
 export async function uploadImages(
   files: Express.Multer.File[],
   folder: 'properties' | 'profiles',
+  ownerId?: string,
 ): Promise<string[]> {
-  return Promise.all(files.map((file) => uploadImage(file, folder)));
+  return Promise.all(files.map((file) => uploadImage(file, folder, ownerId)));
 }

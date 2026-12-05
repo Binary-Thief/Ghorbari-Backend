@@ -1,6 +1,7 @@
 import mongoose, { type Document, Schema } from 'mongoose';
 
 export interface IMedia {
+  ownerId?: mongoose.Types.ObjectId;
   folder: 'properties' | 'profiles';
   contentType: string;
   size: number;
@@ -14,6 +15,11 @@ export interface IMediaDocument extends IMedia, Document {
 
 const mediaSchema = new Schema<IMediaDocument>(
   {
+    ownerId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      index: true,
+    },
     folder: {
       type: String,
       enum: ['properties', 'profiles'],
