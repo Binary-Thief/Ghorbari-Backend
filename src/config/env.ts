@@ -70,6 +70,8 @@ export const env = {
     .map((origin) => origin.trim())
     .filter(Boolean),
   hasCloudinary: Boolean(
-    raw.CLOUDINARY_CLOUD_NAME && raw.CLOUDINARY_API_KEY && raw.CLOUDINARY_API_SECRET,
+    raw.CLOUDINARY_CLOUD_NAME.trim() &&
+      raw.CLOUDINARY_API_KEY.trim() &&
+      raw.CLOUDINARY_API_SECRET.trim(),
   ),
 };

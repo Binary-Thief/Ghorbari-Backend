@@ -2,6 +2,7 @@ import { v2 as cloudinary } from 'cloudinary';
 import { env } from '../config/env';
 import { Media } from '../models/Media.model';
 import { ApiError } from '../utils/ApiError';
+import { logger } from '../utils/logger';
 
 if (env.hasCloudinary) {
   cloudinary.config({
@@ -67,27 +68,33 @@ export async function uploadImageWithMeta(
   }
 
   if (env.hasCloudinary) {
-    return new Promise<UploadedMediaResult>((resolve, reject) => {
-      const stream = cloudinary.uploader.upload_stream(
-        {
-          folder: `ghorbari/${folder}`,
-          resource_type: 'image',
-        },
-        (error, result) => {
-          if (error || !result?.secure_url) {
-            reject(new ApiError(502, 'Image upload failed', 'UPLOAD_FAILED'));
-            return;
-          }
-          resolve({
-            id: result.public_id,
-            url: result.secure_url,
-            contentType,
-            size: file.buffer.length,
-          });
-        },
-      );
-      stream.end(file.buffer);
-    });
+    try {
+      return await new Promise<UploadedMediaResult>((resolve, reject) => {
+        const stream = cloudinary.uploader.upload_stream(
+          {
+            folder: `ghorbari/${folder}`,
+            resource_type: 'image',
+          },
+          (error, result) => {
+            if (error || !result?.secure_url) {
+              reject(error ?? new Error('Missing secure_url from Cloudinary'));
+              return;
+            }
+            resolve({
+              id: result.public_id,
+              url: result.secure_url,
+              contentType,
+              size: file.buffer.length,
+            });
+          },
+        );
+        stream.end(file.buffer);
+      });
+    } catch (err) {
+      logger.warn('Cloudinary upload failed; falling back to MongoDB media storage', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
 
   // Persistent MongoDB storage fallback (works on Vercel serverless with 0 external cost)
