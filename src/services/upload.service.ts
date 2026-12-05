@@ -90,28 +90,46 @@ export async function uploadImageWithMeta(
 
   if (env.hasCloudinary) {
     try {
-      return await new Promise<UploadedMediaResult>((resolve, reject) => {
-        const stream = cloudinary.uploader.upload_stream(
-          {
-            folder: `ghorbari/${folder}`,
-            resource_type: 'image',
-          },
-          (error, result) => {
-            if (error || !result?.secure_url) {
-              reject(error ?? new Error('Cloudinary did not return a secure image URL'));
-              return;
-            }
-            resolve({
-              id: result.public_id,
-              url: result.secure_url,
-              contentType,
-              size: file.buffer.length,
-              storage: 'cloudinary',
-            });
-          },
-        );
-        stream.end(file.buffer);
+      const cloudResult = await new Promise<{ publicId: string; secureUrl: string }>(
+        (resolve, reject) => {
+          const stream = cloudinary.uploader.upload_stream(
+            {
+              folder: `ghorbari/${folder}`,
+              resource_type: 'image',
+            },
+            (error, result) => {
+              if (error || !result?.secure_url) {
+                reject(error ?? new Error('Cloudinary did not return a secure image URL'));
+                return;
+              }
+              resolve({
+                publicId: result.public_id,
+                secureUrl: result.secure_url,
+              });
+            },
+          );
+          stream.end(file.buffer);
+        },
+      );
+
+      // Save ONLY lightweight metadata + Cloudinary URL in MongoDB (no binary buffer)
+      const savedMeta = await Media.create({
+        ...(ownerId ? { ownerId } : {}),
+        folder,
+        storage: 'cloudinary',
+        url: cloudResult.secureUrl,
+        publicId: cloudResult.publicId,
+        contentType,
+        size: file.buffer.length,
       });
+
+      return {
+        id: String(savedMeta._id),
+        url: cloudResult.secureUrl,
+        contentType,
+        size: file.buffer.length,
+        storage: 'cloudinary',
+      };
     } catch (err) {
       const { reason, httpCode } = extractErrorDetails(err);
       logger.warn(
@@ -132,15 +150,20 @@ export async function uploadImageWithMeta(
     const saved = await Media.create({
       ...(ownerId ? { ownerId } : {}),
       folder,
+      storage: 'mongodb',
       contentType,
       size: file.buffer.length,
       data: file.buffer,
     });
 
     const id = String(saved._id);
+    const url = `${env.APP_BASE_URL.replace(/\/$/, '')}/api/v1/media/${id}`;
+    saved.url = url;
+    await saved.save();
+
     return {
       id,
-      url: `${env.APP_BASE_URL.replace(/\/$/, '')}/api/v1/media/${id}`,
+      url,
       contentType,
       size: file.buffer.length,
       storage: 'mongodb',
@@ -194,4 +217,14 @@ export async function uploadImages(
 ): Promise<string[]> {
   const uploaded = await uploadImagesWithMeta(files, folder, ownerId);
   return uploaded.map((item) => item.url);
+}
+
+export async function deleteCloudinaryAsset(publicId: string): Promise<void> {
+  if (!env.hasCloudinary || !publicId) return;
+  try {
+    await cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
+  } catch (err) {
+    const { reason } = extractErrorDetails(err);
+    logger.warn('Failed to delete image asset from Cloudinary', { publicId, reason });
+  }
 }
