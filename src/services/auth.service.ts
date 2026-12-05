@@ -69,8 +69,8 @@ export async function registerUser(input: {
     isEmailVerified: false,
   });
 
-  const { code } = await createOtp(user._id, 'email_verification', user.email, false);
-  await sendVerificationEmail(user.email, user.fullName, code);
+  const { code, expiresAt } = await createOtp(user._id, 'email_verification', user.email, false);
+  await sendVerificationEmail(user.email, user.fullName, code, expiresAt);
 
   return {
     user: user.toSafeJSON(),
@@ -107,8 +107,8 @@ export async function resendVerificationEmail(emailInput: string): Promise<void>
     return;
   }
 
-  const { code } = await createOtp(user._id, 'email_verification', user.email, true);
-  await sendVerificationEmail(user.email, user.fullName, code);
+  const { code, expiresAt } = await createOtp(user._id, 'email_verification', user.email, true);
+  await sendVerificationEmail(user.email, user.fullName, code, expiresAt);
 }
 
 export async function loginUser(
@@ -254,8 +254,8 @@ export async function forgotPassword(emailInput: string): Promise<void> {
   const user = await User.findOne({ email });
   if (!user) return;
 
-  const { code } = await createOtp(user._id, 'password_reset', user.email, true);
-  await sendPasswordResetEmail(user.email, user.fullName, code);
+  const { code, expiresAt } = await createOtp(user._id, 'password_reset', user.email, true);
+  await sendPasswordResetEmail(user.email, user.fullName, code, expiresAt);
 }
 
 export async function resetPassword(
