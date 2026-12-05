@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { authenticate } from '../middlewares/authenticate';
 import { propertyImageUpload } from '../middlewares/upload';
 import { Media } from '../models/Media.model';
-import { uploadImagesWithMeta } from '../services/upload.service';
+import { deleteCloudinaryAsset, uploadImagesWithMeta } from '../services/upload.service';
 import { ApiError } from '../utils/ApiError';
 import { asyncHandler } from '../utils/asyncHandler';
 import { sendSuccess } from '../utils/response';
@@ -50,6 +50,14 @@ router.get(
       throw new ApiError(404, 'Image not found', 'NOT_FOUND');
     }
 
+    if (media.storage === 'cloudinary' && media.url) {
+      return res.redirect(302, media.url);
+    }
+
+    if (!media.data) {
+      throw new ApiError(404, 'Image data not found', 'NOT_FOUND');
+    }
+
     res.setHeader('Content-Type', media.contentType);
     res.setHeader('Content-Length', String(media.size));
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -74,6 +82,10 @@ router.delete(
 
     if (media.ownerId && String(media.ownerId) !== req.user!.id) {
       throw new ApiError(403, 'You can only delete images you uploaded', 'FORBIDDEN');
+    }
+
+    if (media.storage === 'cloudinary' && media.publicId) {
+      await deleteCloudinaryAsset(media.publicId);
     }
 
     await Media.deleteOne({ _id: media._id });

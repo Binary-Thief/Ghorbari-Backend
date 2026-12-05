@@ -1,11 +1,16 @@
 import mongoose, { type Document, Schema } from 'mongoose';
 
+export type MediaStorageProvider = 'cloudinary' | 'mongodb';
+
 export interface IMedia {
   ownerId?: mongoose.Types.ObjectId;
   folder: 'properties' | 'profiles';
+  storage: MediaStorageProvider;
+  url: string;
+  publicId?: string;
   contentType: string;
   size: number;
-  data: Buffer;
+  data?: Buffer;
   createdAt: Date;
 }
 
@@ -25,6 +30,20 @@ const mediaSchema = new Schema<IMediaDocument>(
       enum: ['properties', 'profiles'],
       required: true,
     },
+    storage: {
+      type: String,
+      enum: ['cloudinary', 'mongodb'],
+      required: true,
+      default: 'mongodb',
+    },
+    url: {
+      type: String,
+      default: '',
+    },
+    publicId: {
+      type: String,
+      default: undefined,
+    },
     contentType: {
       type: String,
       required: true,
@@ -33,9 +52,10 @@ const mediaSchema = new Schema<IMediaDocument>(
       type: Number,
       required: true,
     },
+    // Only populated when using MongoDB fallback storage; omitted for Cloudinary uploads
     data: {
       type: Buffer,
-      required: true,
+      required: false,
     },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
