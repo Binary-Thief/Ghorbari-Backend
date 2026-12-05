@@ -10,10 +10,17 @@ import { openApiSpec } from './docs/openapi';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
 import { globalLimiter } from './middlewares/rateLimiter';
 import v1Routes from './routes';
+import { ApiError } from './utils/ApiError';
 
 const app = express();
 
 app.set('trust proxy', 1);
+
+const allowedOrigins = new Set<string>([
+  ...env.corsOrigins,
+  env.APP_BASE_URL.replace(/\/$/, ''),
+  ...(!env.isProd ? [`http://localhost:${env.PORT}`, `http://127.0.0.1:${env.PORT}`] : []),
+]);
 
 app.use(
   helmet({
@@ -24,12 +31,12 @@ app.use(
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Mobile clients (Flutter/Dio/http) and server-to-server calls send no Origin header
-      if (!origin || env.corsOrigins.length === 0 || env.corsOrigins.includes(origin)) {
+      // Mobile clients (Flutter/http) and server-to-server calls send no Origin header
+      if (!origin || env.corsOrigins.length === 0 || allowedOrigins.has(origin)) {
         callback(null, true);
         return;
       }
-      callback(new Error('Not allowed by CORS'));
+      callback(new ApiError(403, 'Not allowed by CORS', 'CORS_NOT_ALLOWED'));
     },
     credentials: true,
   }),
