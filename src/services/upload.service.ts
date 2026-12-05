@@ -51,6 +51,27 @@ export interface UploadedMediaResult {
   url: string;
   contentType: string;
   size: number;
+  storage: 'cloudinary' | 'mongodb';
+}
+
+function extractErrorDetails(err: unknown): { reason: string; httpCode?: number } {
+  if (err instanceof Error) {
+    const httpCode =
+      'http_code' in err && typeof (err as { http_code?: unknown }).http_code === 'number'
+        ? (err as { http_code: number }).http_code
+        : undefined;
+    return { reason: err.message || 'Unknown error', httpCode };
+  }
+  if (typeof err === 'object' && err !== null) {
+    const record = err as Record<string, unknown>;
+    const reason =
+      typeof record.message === 'string' && record.message.trim().length > 0
+        ? record.message
+        : 'Unexpected upstream storage error';
+    const httpCode = typeof record.http_code === 'number' ? record.http_code : undefined;
+    return { reason, httpCode };
+  }
+  return { reason: String(err) };
 }
 
 export async function uploadImageWithMeta(
@@ -77,7 +98,7 @@ export async function uploadImageWithMeta(
           },
           (error, result) => {
             if (error || !result?.secure_url) {
-              reject(error ?? new Error('Missing secure_url from Cloudinary'));
+              reject(error ?? new Error('Cloudinary did not return a secure image URL'));
               return;
             }
             resolve({
@@ -85,34 +106,68 @@ export async function uploadImageWithMeta(
               url: result.secure_url,
               contentType,
               size: file.buffer.length,
+              storage: 'cloudinary',
             });
           },
         );
         stream.end(file.buffer);
       });
     } catch (err) {
-      logger.warn('Cloudinary upload failed; falling back to MongoDB media storage', {
-        error: err instanceof Error ? err.message : String(err),
-      });
+      const { reason, httpCode } = extractErrorDetails(err);
+      logger.warn(
+        'Primary image upload to Cloudinary failed; switching to MongoDB media storage fallback.',
+        {
+          provider: 'cloudinary',
+          folder,
+          fileSizeBytes: file.buffer.length,
+          ...(httpCode ? { httpCode } : {}),
+          reason,
+        },
+      );
     }
   }
 
-  // Persistent MongoDB storage fallback (works on Vercel serverless with 0 external cost)
-  const saved = await Media.create({
-    ...(ownerId ? { ownerId } : {}),
-    folder,
-    contentType,
-    size: file.buffer.length,
-    data: file.buffer,
-  });
+  // Persistent MongoDB storage fallback (works on Vercel serverless with zero external storage cost)
+  try {
+    const saved = await Media.create({
+      ...(ownerId ? { ownerId } : {}),
+      folder,
+      contentType,
+      size: file.buffer.length,
+      data: file.buffer,
+    });
 
-  const id = String(saved._id);
-  return {
-    id,
-    url: `${env.APP_BASE_URL.replace(/\/$/, '')}/api/v1/media/${id}`,
-    contentType,
-    size: file.buffer.length,
-  };
+    const id = String(saved._id);
+    return {
+      id,
+      url: `${env.APP_BASE_URL.replace(/\/$/, '')}/api/v1/media/${id}`,
+      contentType,
+      size: file.buffer.length,
+      storage: 'mongodb',
+    };
+  } catch (err) {
+    const { reason } = extractErrorDetails(err);
+    logger.error('Failed to persist uploaded image to MongoDB media storage.', {
+      provider: 'mongodb',
+      folder,
+      fileSizeBytes: file.buffer.length,
+      reason,
+    });
+
+    if (/quota|space/i.test(reason)) {
+      throw new ApiError(
+        507,
+        'Media storage limit has been reached. Please try a smaller image or contact support.',
+        'MEDIA_STORAGE_FULL',
+      );
+    }
+
+    throw new ApiError(
+      503,
+      'Unable to save the uploaded image right now. Please try again in a moment.',
+      'MEDIA_STORAGE_UNAVAILABLE',
+    );
+  }
 }
 
 export async function uploadImagesWithMeta(
