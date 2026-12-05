@@ -81,6 +81,14 @@ describe('Properties, Favorites & Notifications API', () => {
     expect(createRes.body.data.images).toHaveLength(1);
     expect(createRes.body.data.features).toEqual(['Parking', 'Lift', 'Security']);
 
+    // Verify uploaded image is publicly served from /api/v1/media/:id
+    const imageUrl = createRes.body.data.images[0] as string;
+    const mediaPath = new URL(imageUrl).pathname;
+    const mediaRes = await request(app).get(mediaPath);
+    expect(mediaRes.status).toBe(200);
+    expect(mediaRes.headers['content-type']).toContain('image/png');
+    expect(Buffer.compare(mediaRes.body as Buffer, VALID_PNG_BUFFER)).toBe(0);
+
     // Notification should be created for the owner
     const notifRes = await request(app)
       .get('/api/v1/notifications')

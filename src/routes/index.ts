@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import authRoutes from './auth.routes';
+import mediaRoutes from './media.routes';
 import notificationRoutes from './notification.routes';
 import propertyRoutes from './property.routes';
 import userRoutes from './user.routes';
@@ -24,5 +25,6 @@ router.use('/auth', authRoutes);
 router.use('/users', userRoutes);
 router.use('/properties', propertyRoutes);
 router.use('/notifications', notificationRoutes);
+router.use('/media', mediaRoutes);
 
 export default router;
