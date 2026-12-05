@@ -62,8 +62,8 @@ app.use(
   }),
 );
 
-// Swagger API docs (disabled in production)
-if (!env.isProd) {
+// Swagger API docs (enabled in dev/test, or when ENABLE_SWAGGER=true)
+if (env.enableSwagger) {
   app.get('/api-docs.json', (_req, res) => res.json(openApiSpec));
   app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiSpec));
 }
