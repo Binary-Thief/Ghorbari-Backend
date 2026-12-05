@@ -64,7 +64,7 @@ export const env = {
   isTest: raw.NODE_ENV === 'test',
   isDev: raw.NODE_ENV === 'development',
   useInMemoryDb: raw.NODE_ENV === 'development' && raw.USE_IN_MEMORY_DB === 'true',
-  enableSwagger: raw.ENABLE_SWAGGER ? raw.ENABLE_SWAGGER === 'true' : raw.NODE_ENV !== 'production',
+  enableSwagger: raw.ENABLE_SWAGGER.trim().toLowerCase() !== 'false',
   smtpSecure: raw.SMTP_SECURE === 'true',
   corsOrigins: raw.CORS_ORIGINS.split(',')
     .map((origin) => origin.trim())

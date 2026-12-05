@@ -4,7 +4,6 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env';
 import { openApiSpec } from './docs/openapi';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
@@ -76,21 +75,37 @@ app.get('/', (_req, res) => {
   });
 });
 
-// Swagger API docs (uses CDN assets so Swagger UI renders cleanly on Vercel serverless)
+// Swagger API docs (self-contained CDN HTML so it works reliably on Vercel serverless & local)
 const SWAGGER_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.17.14';
 if (env.enableSwagger) {
   app.get('/api-docs.json', (_req, res) => res.json(openApiSpec));
-  app.use(
-    '/api-docs',
-    swaggerUi.serve,
-    swaggerUi.setup(openApiSpec, {
-      customCssUrl: `${SWAGGER_CDN}/swagger-ui.min.css`,
-      customJs: [
-        `${SWAGGER_CDN}/swagger-ui-bundle.min.js`,
-        `${SWAGGER_CDN}/swagger-ui-standalone-preset.min.js`,
-      ],
-    }),
-  );
+  app.get(['/api-docs', '/api-docs/'], (_req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ghorbari API Docs</title>
+  <link rel="stylesheet" href="${SWAGGER_CDN}/swagger-ui.min.css" />
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="${SWAGGER_CDN}/swagger-ui-bundle.min.js"></script>
+  <script src="${SWAGGER_CDN}/swagger-ui-standalone-preset.min.js"></script>
+  <script>
+    window.onload = function () {
+      window.ui = SwaggerUIBundle({
+        url: '/api-docs.json',
+        dom_id: '#swagger-ui',
+        presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+        layout: 'BaseLayout',
+      });
+    };
+  </script>
+</body>
+</html>`);
+  });
 }
 
 app.use('/api/v1', v1Routes);
